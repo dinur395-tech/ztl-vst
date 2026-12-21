@@ -2,17 +2,146 @@
 #include "PluginEditor.h"
 #include <cmath>
 
-const std::array<ZtlPreset, 8> ZtlAudioProcessor::presets = {{
-    // name, calor, brillo, mov, esp, saw, tri, sq, detune, sub, atk, dec, sus, rel, cutoff, res, fenv, chRate, chDepth, dly, rev, drive
-    { "Callaita Pad",   0.65f,0.45f,0.55f,0.70f, 0.55f,0.45f,0.0f, 14.0f,0.15f, 0.45f,1.2f,0.75f,2.2f, 1800.0f,0.25f,0.2f, 0.35f,0.6f,0.18f,0.55f,0.25f },
-    { "Dakiti Synth",   0.45f,0.65f,0.35f,0.45f, 0.7f,0.1f,0.25f, 8.0f,0.25f, 0.005f,0.5f,0.55f,0.7f, 3200.0f,0.35f,0.5f, 0.5f,0.35f,0.22f,0.35f,0.2f },
-    { "Noche Atmos",    0.75f,0.30f,0.70f,0.85f, 0.35f,0.65f,0.0f, 18.0f,0.2f, 0.9f,1.8f,0.8f,3.5f, 1100.0f,0.2f,0.1f, 0.22f,0.8f,0.25f,0.75f,0.3f },
-    { "Perreo Vintage", 0.55f,0.55f,0.25f,0.30f, 0.4f,0.2f,0.45f, 5.0f,0.3f, 0.003f,0.35f,0.45f,0.4f, 2600.0f,0.45f,0.65f, 0.7f,0.25f,0.12f,0.22f,0.35f },
-    { "Playa Pluck",    0.40f,0.75f,0.30f,0.50f, 0.25f,0.75f,0.0f, 4.0f,0.1f, 0.002f,0.45f,0.08f,0.5f, 4200.0f,0.3f,0.8f, 0.6f,0.3f,0.28f,0.4f,0.1f },
-    { "Verano Lead",    0.50f,0.70f,0.45f,0.55f, 0.85f,0.0f,0.15f, 10.0f,0.05f, 0.01f,0.4f,0.7f,0.6f, 3800.0f,0.3f,0.35f, 0.45f,0.45f,0.3f,0.42f,0.28f },
-    { "Luna Bell",      0.35f,0.85f,0.40f,0.75f, 0.0f,0.6f,0.1f, 22.0f,0.0f, 0.001f,1.6f,0.05f,2.0f, 6500.0f,0.15f,0.6f, 0.3f,0.5f,0.32f,0.65f,0.05f },
-    { "Dembow Keys",    0.60f,0.50f,0.20f,0.35f, 0.15f,0.55f,0.3f, 6.0f,0.2f, 0.004f,0.7f,0.35f,0.8f, 2400.0f,0.25f,0.45f, 0.55f,0.28f,0.15f,0.3f,0.22f },
-}};
+
+static float hash01 (int i, int salt)
+{
+    float x = std::sin ((float) (i * 127 + salt * 311) * 0.0174533f) * 43758.5453f;
+    return x - std::floor (x);
+}
+static float lerpRange (int i, int salt, float lo, float hi) { return lo + (hi - lo) * hash01 (i, salt); }
+
+static std::vector<ZtlPreset> makePresets()
+{
+    std::vector<ZtlPreset> out;
+    out.reserve (128);
+    // First 8 factory presets (unchanged sound, category added)
+    out.push_back ({ "Callaita Pad",   0.65f,0.45f,0.55f,0.70f, 0.55f,0.45f,0.0f, 14.0f,0.15f, 0.45f,1.2f,0.75f,2.2f, 1800.0f,0.25f,0.2f, 0.35f,0.6f,0.18f,0.55f,0.25f , "PADS" });
+    out.push_back ({ "Dakiti Synth",   0.45f,0.65f,0.35f,0.45f, 0.7f,0.1f,0.25f, 8.0f,0.25f, 0.005f,0.5f,0.55f,0.7f, 3200.0f,0.35f,0.5f, 0.5f,0.35f,0.22f,0.35f,0.2f , "CHORDS" });
+    out.push_back ({ "Noche Atmos",    0.75f,0.30f,0.70f,0.85f, 0.35f,0.65f,0.0f, 18.0f,0.2f, 0.9f,1.8f,0.8f,3.5f, 1100.0f,0.2f,0.1f, 0.22f,0.8f,0.25f,0.75f,0.3f , "TEXTURES" });
+    out.push_back ({ "Perreo Vintage", 0.55f,0.55f,0.25f,0.30f, 0.4f,0.2f,0.45f, 5.0f,0.3f, 0.003f,0.35f,0.45f,0.4f, 2600.0f,0.45f,0.65f, 0.7f,0.25f,0.12f,0.22f,0.35f , "CHORDS" });
+    out.push_back ({ "Playa Pluck",    0.40f,0.75f,0.30f,0.50f, 0.25f,0.75f,0.0f, 4.0f,0.1f, 0.002f,0.45f,0.08f,0.5f, 4200.0f,0.3f,0.8f, 0.6f,0.3f,0.28f,0.4f,0.1f , "ARPS" });
+    out.push_back ({ "Verano Lead",    0.50f,0.70f,0.45f,0.55f, 0.85f,0.0f,0.15f, 10.0f,0.05f, 0.01f,0.4f,0.7f,0.6f, 3800.0f,0.3f,0.35f, 0.45f,0.45f,0.3f,0.42f,0.28f , "TEXTURES" });
+    out.push_back ({ "Luna Bell",      0.35f,0.85f,0.40f,0.75f, 0.0f,0.6f,0.1f, 22.0f,0.0f, 0.001f,1.6f,0.05f,2.0f, 6500.0f,0.15f,0.6f, 0.3f,0.5f,0.32f,0.65f,0.05f , "TEXTURES" });
+    out.push_back ({ "Dembow Keys",    0.60f,0.50f,0.20f,0.35f, 0.15f,0.55f,0.3f, 6.0f,0.2f, 0.004f,0.7f,0.35f,0.8f, 2400.0f,0.25f,0.45f, 0.55f,0.28f,0.15f,0.3f,0.22f , "CHORDS" });
+
+    static const char* extraNames[] = {
+        "Perreo Tardio", "Medellin Sunset", "Fuego Suave", "Puerto Lento",
+        "Barrio Nights", "Luna Llena", "Arena y Mar", "Corazon Roto",
+        "Noche de Verano", "Brisa Caliente", "Sol de Medianoche", "Callejon Dorado",
+        "Palma Real", "Mar Abierto", "Vino y Luna", "Sombra Tropical",
+        "Amanecer Lento", "Fiesta Tranquila", "Rio de Oro", "Cielo Rosado",
+        "Bajo la Luna", "Dulce Veneno", "Olas de Cristal", "Tierra Caliente"
+    };
+    static const char* firstWords[] = {
+        "Noche", "Luna", "Sol", "Mar", "Brisa", "Fuego", "Palma", "Arena",
+        "Cielo", "Rio", "Barrio", "Puerto", "Corazon", "Sombra", "Ola",
+        "Verano", "Dulce", "Oro", "Cristal", "Viento"
+    };
+    static const char* secondWords[] = {
+        "Dorada", "Suave", "Lenta", "Caliente", "Azul", "Rosada",
+        "Eterna", "Secreta", "Tropical", "de Cristal", "del Sur", "en Calma"
+    };
+    static const char* categories[] = { "PADS", "CHORDS", "TEXTURES", "ARPS", "BASS" };
+
+    // 24 named + 96 generated combinations = 120, total 128.
+    // Generated name storage must outlive presets: static strings.
+    static std::vector<std::string> generatedNames;
+    if (generatedNames.empty())
+    {
+        for (int a = 0; a < 20 && (int) generatedNames.size() < 96; ++a)
+            for (int b = 0; b < 12 && (int) generatedNames.size() < 96; ++b)
+            {
+                // stride pattern keeps combinations varied
+                int idx = (a * 7 + b * 11) % 240;
+                std::string n = std::string (firstWords[idx % 20]) + " " + secondWords[(idx / 20) % 12];
+                bool dup = false;
+                for (auto& e : generatedNames) if (e == n) dup = true;
+                for (auto* e : extraNames) if (n == e) dup = true;
+                if (! dup) generatedNames.push_back (n);
+            }
+        int k = 2;
+        while ((int) generatedNames.size() < 96)
+            generatedNames.push_back (std::string ("Noche Dorada ") + std::to_string (k++));
+    }
+
+    for (int i = 8; i < 128; ++i)
+    {
+        const char* name = (i < 32) ? extraNames[i - 8] : generatedNames[(size_t) (i - 32)].c_str();
+        int cat = i % 5;
+        ZtlPreset pr {};
+        pr.name = name;
+        pr.category = categories[cat];
+        // musical templates per category
+        switch (cat)
+        {
+            case 0: // PADS warm slow
+                pr.sawMix = lerpRange (i,1,0.3f,0.65f); pr.triMix = lerpRange (i,2,0.35f,0.7f); pr.squareMix = 0.0f;
+                pr.detuneCents = lerpRange (i,3,10.0f,22.0f); pr.subLevel = lerpRange (i,4,0.08f,0.25f);
+                pr.attack = lerpRange (i,5,0.35f,1.1f); pr.decay = lerpRange (i,6,1.0f,2.2f);
+                pr.sustain = lerpRange (i,7,0.65f,0.85f); pr.release = lerpRange (i,8,1.8f,3.8f);
+                pr.cutoffBase = lerpRange (i,9,900.0f,2200.0f); pr.resonance = lerpRange (i,10,0.12f,0.35f);
+                pr.filterEnvAmt = lerpRange (i,11,0.05f,0.25f); pr.chorusDepth = lerpRange (i,12,0.45f,0.85f);
+                pr.delayMix = lerpRange (i,13,0.12f,0.3f); pr.reverbMix = lerpRange (i,14,0.45f,0.8f);
+                pr.drive = lerpRange (i,15,0.15f,0.4f);
+                pr.calor = lerpRange (i,16,0.55f,0.85f); pr.brillo = lerpRange (i,17,0.25f,0.55f);
+                pr.movimiento = lerpRange (i,18,0.45f,0.8f); pr.espacio = lerpRange (i,19,0.55f,0.9f);
+                break;
+            case 1: // CHORDS / keys stabby-warm
+                pr.sawMix = lerpRange (i,1,0.35f,0.75f); pr.triMix = lerpRange (i,2,0.1f,0.5f); pr.squareMix = lerpRange (i,20,0.0f,0.35f);
+                pr.detuneCents = lerpRange (i,3,4.0f,12.0f); pr.subLevel = lerpRange (i,4,0.1f,0.3f);
+                pr.attack = lerpRange (i,5,0.002f,0.03f); pr.decay = lerpRange (i,6,0.35f,0.9f);
+                pr.sustain = lerpRange (i,7,0.3f,0.6f); pr.release = lerpRange (i,8,0.4f,1.1f);
+                pr.cutoffBase = lerpRange (i,9,2200.0f,4200.0f); pr.resonance = lerpRange (i,10,0.2f,0.5f);
+                pr.filterEnvAmt = lerpRange (i,11,0.3f,0.7f); pr.chorusDepth = lerpRange (i,12,0.2f,0.5f);
+                pr.delayMix = lerpRange (i,13,0.1f,0.28f); pr.reverbMix = lerpRange (i,14,0.25f,0.5f);
+                pr.drive = lerpRange (i,15,0.15f,0.4f);
+                pr.calor = lerpRange (i,16,0.4f,0.7f); pr.brillo = lerpRange (i,17,0.45f,0.75f);
+                pr.movimiento = lerpRange (i,18,0.2f,0.5f); pr.espacio = lerpRange (i,19,0.3f,0.6f);
+                break;
+            case 2: // TEXTURES / bells / leads airy
+                pr.sawMix = lerpRange (i,1,0.0f,0.5f); pr.triMix = lerpRange (i,2,0.35f,0.75f); pr.squareMix = lerpRange (i,20,0.0f,0.2f);
+                pr.detuneCents = lerpRange (i,3,14.0f,28.0f); pr.subLevel = lerpRange (i,4,0.0f,0.12f);
+                pr.attack = lerpRange (i,5,0.001f,0.25f); pr.decay = lerpRange (i,6,0.9f,2.0f);
+                pr.sustain = lerpRange (i,7,0.05f,0.45f); pr.release = lerpRange (i,8,1.2f,3.0f);
+                pr.cutoffBase = lerpRange (i,9,3200.0f,7200.0f); pr.resonance = lerpRange (i,10,0.1f,0.35f);
+                pr.filterEnvAmt = lerpRange (i,11,0.25f,0.65f); pr.chorusDepth = lerpRange (i,12,0.4f,0.8f);
+                pr.delayMix = lerpRange (i,13,0.2f,0.38f); pr.reverbMix = lerpRange (i,14,0.5f,0.85f);
+                pr.drive = lerpRange (i,15,0.03f,0.25f);
+                pr.calor = lerpRange (i,16,0.3f,0.6f); pr.brillo = lerpRange (i,17,0.6f,0.9f);
+                pr.movimiento = lerpRange (i,18,0.4f,0.75f); pr.espacio = lerpRange (i,19,0.6f,0.92f);
+                break;
+            case 3: // ARPS / plucks short
+                pr.sawMix = lerpRange (i,1,0.15f,0.55f); pr.triMix = lerpRange (i,2,0.4f,0.8f); pr.squareMix = lerpRange (i,20,0.0f,0.25f);
+                pr.detuneCents = lerpRange (i,3,2.0f,9.0f); pr.subLevel = lerpRange (i,4,0.03f,0.16f);
+                pr.attack = 0.002f; pr.decay = lerpRange (i,6,0.25f,0.65f);
+                pr.sustain = lerpRange (i,7,0.03f,0.18f); pr.release = lerpRange (i,8,0.3f,0.8f);
+                pr.cutoffBase = lerpRange (i,9,3000.0f,5600.0f); pr.resonance = lerpRange (i,10,0.25f,0.55f);
+                pr.filterEnvAmt = lerpRange (i,11,0.5f,0.9f); pr.chorusDepth = lerpRange (i,12,0.15f,0.45f);
+                pr.delayMix = lerpRange (i,13,0.18f,0.36f); pr.reverbMix = lerpRange (i,14,0.3f,0.6f);
+                pr.drive = lerpRange (i,15,0.05f,0.25f);
+                pr.calor = lerpRange (i,16,0.3f,0.55f); pr.brillo = lerpRange (i,17,0.6f,0.88f);
+                pr.movimiento = lerpRange (i,18,0.2f,0.5f); pr.espacio = lerpRange (i,19,0.4f,0.7f);
+                break;
+            default: // BASS deep dembow
+                pr.sawMix = lerpRange (i,1,0.25f,0.6f); pr.triMix = lerpRange (i,2,0.2f,0.55f); pr.squareMix = lerpRange (i,20,0.1f,0.4f);
+                pr.detuneCents = lerpRange (i,3,2.0f,8.0f); pr.subLevel = lerpRange (i,4,0.35f,0.65f);
+                pr.attack = lerpRange (i,5,0.002f,0.02f); pr.decay = lerpRange (i,6,0.3f,0.8f);
+                pr.sustain = lerpRange (i,7,0.4f,0.7f); pr.release = lerpRange (i,8,0.25f,0.7f);
+                pr.cutoffBase = lerpRange (i,9,500.0f,1400.0f); pr.resonance = lerpRange (i,10,0.25f,0.55f);
+                pr.filterEnvAmt = lerpRange (i,11,0.3f,0.7f); pr.chorusDepth = lerpRange (i,12,0.05f,0.25f);
+                pr.delayMix = lerpRange (i,13,0.03f,0.14f); pr.reverbMix = lerpRange (i,14,0.1f,0.3f);
+                pr.drive = lerpRange (i,15,0.25f,0.55f);
+                pr.calor = lerpRange (i,16,0.55f,0.85f); pr.brillo = lerpRange (i,17,0.25f,0.55f);
+                pr.movimiento = lerpRange (i,18,0.1f,0.35f); pr.espacio = lerpRange (i,19,0.15f,0.4f);
+                break;
+        }
+        pr.chorusRate = lerpRange (i, 21, 0.18f, 0.75f);
+        out.push_back (pr);
+    }
+    return out;
+}
+
+const std::vector<ZtlPreset> ZtlAudioProcessor::presets = makePresets();
 
 static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
 {

@@ -1,6 +1,8 @@
 #pragma once
 #include <JuceHeader.h>
 #include <array>
+#include <vector>
+#include <string>
 #include <atomic>
 
 struct ZtlPreset
@@ -12,6 +14,7 @@ struct ZtlPreset
     float attack, decay, sustain, release;
     float cutoffBase, resonance, filterEnvAmt;
     float chorusRate, chorusDepth, delayMix, reverbMix, drive;
+    const char* category = "PADS";
 };
 
 class ZtlAudioProcessor : public juce::AudioProcessor
@@ -40,7 +43,7 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     juce::MidiKeyboardState keyboardState;
-    static const std::array<ZtlPreset, 8> presets;
+    static const std::vector<ZtlPreset> presets;
     void applyPreset (int index);
     int getCurrentPreset() const { return currentPreset; }
     std::atomic<float> outPeak { 0.0f };
